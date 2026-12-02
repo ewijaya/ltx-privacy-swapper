@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=768, height=512, initial-scale=1.0" />
+<title>Synthetic Screen Recording Scene</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 768px;
+    height: 512px;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #app {
+    width: 768px;
+    height: 512px;
+    position: relative;
+    overflow: hidden;
+  }
+  /* Realistic macOS-style cursor overlay */
+  #cursor {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 22px;
+    height: 22px;
+    pointer-events: none;
+    z-index: 9999;
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,0.45));
+    transform: translate3d(100px, 100px, 0);
+  }
+  #click-ring {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2px solid rgba(59, 130, 246, 0.85);
+    pointer-events: none;
+    z-index: 9998;
+    opacity: 0;
+    transform: translate3d(-100px, -100px, 0) scale(0.5);
+  }
+
+  /* Shared window chrome */
+  .window-bar {
+    height: 28px;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    gap: 7px;
+    font-size: 11px;
+    user-select: none;
+    border-bottom: 1px solid var(--border);
+    background: var(--chrome);
+    color: var(--muted);
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .dot.r { background: #ff5f56; }
+  .dot.y { background: #ffbd2e; }
+  .dot.g { background: #27c93f; }
+  .url-pill {
+    margin-left: 12px;
+    background: var(--pill);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px 10px;
+    font-size: 11px;
+    color: var(--muted);
+    flex: 1;
+    max-width: 440px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Theme tokens */
+  .theme-light {
+    --bg: #ffffff;
+    --bg-alt: #f6f8fa;
+    --chrome: #eceff3;
+    --pill: #ffffff;
+    --border: #dfe3e8;
+    --text: #111827;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --hover: #eef2ff;
+    --card: #ffffff;
+    --code-bg: #f3f4f6;
+  }
+  .theme-dark {
+    --bg: #0f1117;
+    --bg-alt: #161922;
+    --chrome: #1c202b;
+    --pill: #11141c;
+    --border: #2a2f3d;
+    --text: #e5e7eb;
+    --muted: #9ca3af;
+    --accent: #60a5fa;
+    --hover: #1e293b;
+    --card: #161922;
+    --code-bg: #1e222d;
+  }
+
+  .shell {
+    display: flex;
+    height: 484px;
+    background: var(--bg);
+    color: var(--text);
+  }
+  .sidebar {
+    width: 176px;
+    background: var(--bg-alt);
+    border-right: 1px solid var(--border);
+    padding: 12px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+  .nav-item {
+    padding: 6px 8px;
+    border-radius: 6px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .nav-item.active {
+    background: var(--hover);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .main {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+  .scroll-viewport {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+  }
+  .scroll-content {
+    will-change: transform;
+  }
+
+  /* Gmail / Inbox */
+  .mail-row {
+    display: grid;
+    grid-template-columns: 145px 1fr 56px;
+    gap: 10px;
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    align-items: center;
+  }
+  .mail-row.hovered { background: var(--hover); }
+  .mail-sender { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mail-subj { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mail-snippet { color: var(--muted); font-weight: 400; }
+  .mail-time { color: var(--muted); font-size: 11px; text-align: right; }
+  .mail-preview {
+    border-top: 2px solid var(--border);
+    background: var(--bg-alt);
+    padding: 10px 14px;
+    font-size: 11.5px;
+    line-height: 1.45;
+  }
+
+  /* Slack / Chat */
+  .chat-header {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    font-weight: 700;
+    font-size: 13px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .msg {
+    display: flex;
+    gap: 10px;
+    padding: 9px 14px;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .msg.hovered { background: var(--hover); }
+  .avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 12px;
+    color: #fff;
+    flex-shrink: 0;
+  }
+  .inline-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 11px;
+    color: #e11d48;
+  }
+  .theme-dark .inline-code { color: #fb7185; }
+  .composer {
+    margin: 8px 12px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12px;
+    background: var(--card);
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+  }
+  .caret {
+    display: inline-block;
+    width: 2px;
+    height: 14px;
+    background: var(--accent);
+    margin-left: 1px;
+    vertical-align: middle;
+  }
+
+  /* Dashboard / CRM */
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    padding: 12px 14px 8px;
+  }
+  .kpi-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .kpi-label { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .kpi-val { font-size: 18px; font-weight: 700; margin-top: 3px; }
+  table.crm {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11.5px;
+  }
+  table.crm th {
+    text-align: left;
+    padding: 7px 10px;
+    font-size: 10.5px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-alt);
+  }
+  table.crm td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  table.crm tr.hovered td { background: var(--hover); }
+  .badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 99px;
+    font-size: 10px;
+    font-weight: 600;
+    background: rgba(16, 185, 129, 0.15);
+    color: #10b981;
+  }
+
+  /* VS Code / .env editor */
+  .vscode-body {
+    display: flex;
+    height: 484px;
+    background: #1e1e1e;
+    color: #d4d4d4;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .vscode-tree {
+    width: 162px;
+    background: #252526;
+    border-right: 1px solid #333;
+    padding: 10px 8px;
+    font-size: 11.5px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  .tree-item { padding: 4px 8px; border-radius: 4px; color: #cccccc; }
+  .tree-item.active { background: #37373d; color: #fff; }
+  .code-pane { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .tabs {
+    height: 30px;
+    background: #252526;
+    display: flex;
+    border-bottom: 1px solid #333;
+    font-size: 11.5px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  .tab {
+    padding: 6px 14px;
+    color: #999;
+    border-right: 1px solid #333;
+  }
+  .tab.active { background: #1e1e1e; color: #fff; border-top: 2px solid #007acc; }
+  .code-lines {
+    padding: 10px 0;
+    font-size: 12px;
+    line-height: 1.65;
+  }
+  .code-line {
+    display: flex;
+    padding: 0 12px;
+    white-space: pre;
+  }
+  .code-line.hovered { background: #2a2d2e; }
+  .ln { width: 32px; color: #6e7681; user-select: none; text-align: right; padding-right: 12px; }
+  .k { color: #9cdcfe; }
+  .eq { color: #d4d4d4; }
+  .v { color: #ce9178; }
+  .cm { color: #6a9955; }
+  .terminal-pane {
+    height: 128px;
+    background: #181818;
+    border-top: 1px solid #333;
+    padding: 8px 12px;
+    font-size: 11px;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .terminal-pane div {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Support / Portal Ticket */
+  .ticket-grid {
+    display: grid;
+    grid-template-columns: 228px 1fr;
+    height: 484px;
+    background: var(--bg);
+    color: var(--text);
+  }
+  .profile-col {
+    background: var(--bg-alt);
+    border-right: 1px solid var(--border);
+    padding: 12px;
+    font-size: 11.5px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .field-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+  }
+  .field-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .field-val { font-weight: 600; margin-top: 2px; word-break: break-all; }
+  .ticket-thread {
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 12px;
+    line-height: 1.48;
+  }
+  .note-card {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: var(--card);
+  }
+  .note-card.internal {
+    background: rgba(245, 158, 11, 0.09);
+    border-color: rgba(245, 158, 11, 0.35);
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="click-ring"></div>
+<svg id="cursor" viewBox="0 0 24 24" fill="none">
+  <path d="M4 2L4 20L9.2 14.8L13.1 22L15.7 20.6L11.8 13.5L18.5 13.5L4 2Z" fill="#111111" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/>
+</svg>
+
+<script>
+// Deterministic scene controller driven frame-by-frame by Playwright.
+// Guarantees 100% identical layout, scroll, cursor, and hover between 'pii' and 'clean'.
+let SCENE = null;
+
+function esc(s) {
+  return String(s)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+}
+
+function spanPii(id, piiText, cleanText, mode) {
+  return `<span data-pii-id="${id}">${esc(mode === 'pii' ? piiText : cleanText)}</span>`;
+}
+
+function renderScene(scene, mode) {
+  const app = document.getElementById('app');
+  const themeClass = scene.theme === 'dark' ? 'theme-dark' : 'theme-light';
+  const t = scene.type;
+  const d = scene.data;
+
+  if (t === 'gmail') {
+    const rowsHtml = d.rows.map((r, i) => `
+      <div class="mail-row" data-row="${i}">
+        <div class="mail-sender">${spanPii('s'+i, r.sender_pii, r.sender_clean, mode)}</div>
+        <div class="mail-subj">
+          ${spanPii('sub'+i, r.subject_pii, r.subject_clean, mode)}
+          <span class="mail-snippet"> — ${spanPii('sn'+i, r.snippet_pii, r.snippet_clean, mode)}</span>
+        </div>
+        <div class="mail-time">${esc(r.time)}</div>
+      </div>
+    `).join('');
+
+    app.className = themeClass;
+    app.innerHTML = `
+      <div class="window-bar">
+        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <div class="url-pill">https://mail.workspace.internal/u/0/#inbox</div>
+        <div style="margin-left:auto;font-weight:600;color:var(--text)">${spanPii('acct', d.account_pii, d.account_clean, mode)}</div>
+      </div>
+      <div class="shell">
+        <div class="sidebar">
+          <div style="font-weight:700;font-size:14px;padding:4px 8px 8px;color:var(--text)">Workspace Mail</div>
+          <div class="nav-item active"><span>Inbox</span><span>14</span></div>
+          <div class="nav-item"><span>Starred</span><span>3</span></div>
+          <div class="nav-item"><span>Sent</span><span></span></div>
+          <div class="nav-item"><span>Billing</span><span>5</span></div>
+          <div class="nav-item"><span>Clients</span><span>9</span></div>
+          <div style="margin-top:auto;font-size:10.5px;color:var(--muted);padding:6px 8px;border-top:1px solid var(--border)">
+            Signed in:<br/>${spanPii('side_acct', d.account_pii, d.account_clean, mode)}
+          </div>
+        </div>
+        <div class="main">
+          <div class="scroll-viewport">
+            <div class="scroll-content" id="scroll-box">${rowsHtml}</div>
+          </div>
+          <div class="mail-preview">
+            <div style="font-weight:700;margin-bottom:3px">${spanPii('pv_sub', d.preview.subject_pii, d.preview.subject_clean, mode)}</div>
+            <div style="color:var(--muted);margin-bottom:5px">
+              From: ${spanPii('pv_from', d.preview.from_pii, d.preview.from_clean, mode)} &bull;
+              Phone: ${spanPii('pv_ph', d.preview.phone_pii, d.preview.phone_clean, mode)}
+            </div>
+            <div>${spanPii('pv_body', d.preview.body_pii, d.preview.body_clean, mode)}</div>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (t === 'slack') {
+    const msgsHtml = d.messages.map((m, i) => `
+      <div class="msg" data-row="${i}">
+        <div class="avatar" style="background:${m.color}">${esc(mode === 'pii' ? m.init_pii : m.init_clean)}</div>
+        <div style="flex:1">
+          <div>
+            <span style="font-weight:700">${spanPii('u'+i, m.user_pii, m.user_clean, mode)}</span>
+            <span style="color:var(--muted);font-size:10.5px;margin-left:6px">${esc(m.time)}</span>
+          </div>
+          <div style="margin-top:2px">
+            ${esc(m.prefix)} <span class="inline-code">${spanPii('tok'+i, m.secret_pii, m.secret_clean, mode)}</span> ${esc(m.suffix)}
+          </div>
+        </div>
+      </div>
+    `).join('');
+
+    app.className = themeClass;
+    app.innerHTML = `
+      <div class="window-bar">
+        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <div class="url-pill">Slack — ${esc(d.workspace)} / #${esc(d.channel)}</div>
+      </div>
+      <div class="shell">
+        <div class="sidebar">
+          <div style="font-weight:700;font-size:13px;padding:4px 8px 6px;color:var(--text)">${esc(d.workspace)}</div>
+          <div class="nav-item active"><span># ${esc(d.channel)}</span></div>
+          <div class="nav-item"><span># engineering</span></div>
+          <div class="nav-item"><span># incidents</span></div>
+          <div style="font-size:10px;text-transform:uppercase;color:var(--muted);padding:10px 8px 2px">Direct Messages</div>
+          ${d.dms.map((dm, idx) => `<div class="nav-item"><span>${spanPii('dm'+idx, dm.pii, dm.clean, mode)}</span></div>`).join('')}
+        </div>
+        <div class="main">
+          <div class="chat-header">
+            <span># ${esc(d.channel)}</span>
+            <span style="font-size:11px;color:var(--muted);font-weight:400">12 members</span>
+          </div>
+          <div class="scroll-viewport">
+            <div class="scroll-content" id="scroll-box">${msgsHtml}</div>
+          </div>
+          <div class="composer">
+            <span id="typed-text"></span><span class="caret"></span>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (t === 'dashboard') {
+    const rowsHtml = d.customers.map((c, i) => `
+      <tr data-row="${i}">
+        <td style="font-weight:600">${spanPii('cn'+i, c.name_pii, c.name_clean, mode)}</td>
+        <td>${spanPii('ce'+i, c.email_pii, c.email_clean, mode)}</td>
+        <td style="font-family:monospace;font-size:11px">${spanPii('cc'+i, c.card_pii, c.card_clean, mode)}</td>
+        <td style="font-family:monospace;font-size:11px">${spanPii('ip'+i, c.ip_pii, c.ip_clean, mode)}</td>
+        <td><span class="badge">${esc(c.status)}</span></td>
+      </tr>
+    `).join('');
+
+    app.className = themeClass;
+    app.innerHTML = `
+      <div class="window-bar">
+        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <div class="url-pill">https://dashboard.acme-cloud.io/billing/customers</div>
+      </div>
+      <div class="shell">
+        <div class="sidebar">
+          <div style="font-weight:700;font-size:13.5px;padding:4px 8px 8px;color:var(--text)">Acme Console</div>
+          <div class="nav-item"><span>Overview</span></div>
+          <div class="nav-item active"><span>Customers</span><span>248</span></div>
+          <div class="nav-item"><span>Invoices</span></div>
+          <div class="nav-item"><span>API Keys</span></div>
+          <div class="nav-item"><span>Audit Log</span></div>
+        </div>
+        <div class="main">
+          <div class="kpi-row">
+            <div class="kpi-card">
+              <div class="kpi-label">Monthly Revenue</div>
+              <div class="kpi-val">${spanPii('kpi1', d.kpis.mrr_pii, d.kpis.mrr_clean, mode)}</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Account Owner</div>
+              <div class="kpi-val" style="font-size:13.5px;margin-top:6px">${spanPii('kpi2', d.kpis.owner_pii, d.kpis.owner_clean, mode)}</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Payout Bank</div>
+              <div class="kpi-val" style="font-size:13.5px;margin-top:6px;font-family:monospace">${spanPii('kpi3', d.kpis.bank_pii, d.kpis.bank_clean, mode)}</div>
+            </div>
+          </div>
+          <div class="scroll-viewport" style="padding:0 14px">
+            <div class="scroll-content" id="scroll-box">
+              <table class="crm">
+                <thead>
+                  <tr><th>Customer</th><th>Email</th><th>Card</th><th>Last IP</th><th>Status</th></tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (t === 'vscode') {
+    const linesHtml = d.lines.map((line, i) => {
+      if (line.kind === 'comment') {
+        return `<div class="code-line" data-row="${i}"><span class="ln">${i+1}</span><span class="cm">${esc(line.text)}</span></div>`;
+      }
+      if (line.kind === 'kv') {
+        return `<div class="code-line" data-row="${i}"><span class="ln">${i+1}</span><span class="k">${esc(line.key)}</span><span class="eq">=</span><span class="v">${spanPii('env'+i, line.val_pii, line.val_clean, mode)}</span></div>`;
+      }
+      return `<div class="code-line" data-row="${i}"><span class="ln">${i+1}</span><span></span></div>`;
+    }).join('');
+
+    app.className = 'theme-dark';
+    app.innerHTML = `
+      <div class="window-bar" style="background:#323233;border-color:#252526;color:#ccc">
+        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <div style="margin-left:10px;font-weight:500">.env.production — backend-api — Visual Studio Code</div>
+      </div>
+      <div class="vscode-body">
+        <div class="vscode-tree">
+          <div style="font-size:10px;color:#888;letter-spacing:0.06em;margin-bottom:6px">EXPLORER</div>
+          <div class="tree-item">src/</div>
+          <div class="tree-item">  server.py</div>
+          <div class="tree-item">  auth.py</div>
+          <div class="tree-item active">.env.production</div>
+          <div class="tree-item">docker-compose.yml</div>
+          <div class="tree-item">README.md</div>
+        </div>
+        <div class="code-pane">
+          <div class="tabs">
+            <div class="tab active">.env.production</div>
+            <div class="tab">server.py</div>
+          </div>
+          <div class="scroll-viewport">
+            <div class="scroll-content code-lines" id="scroll-box">${linesHtml}</div>
+          </div>
+          <div class="terminal-pane">
+            <div style="color:#888;margin-bottom:4px">TERMINAL — zsh</div>
+            <div>$ curl -H "Authorization: Bearer ${spanPii('term1', d.terminal.tok_pii, d.terminal.tok_clean, mode)}" https://api.prod.internal/v1/me</div>
+            <div style="color:#4ade80">200 OK {"user": "${spanPii('term2', d.terminal.email_pii, d.terminal.email_clean, mode)}", "ip": "${spanPii('term3', d.terminal.ip_pii, d.terminal.ip_clean, mode)}"}</div>
+            <div>$ <span id="typed-text"></span><span class="caret"></span></div>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (t === 'support') {
+    const notesHtml = d.notes.map((n, i) => `
+      <div class="note-card ${n.internal ? 'internal' : ''}" data-row="${i}">
+        <div style="display:flex;justify-content:space-between;margin-bottom:4px;font-size:11px">
+          <span style="font-weight:700">${spanPii('na'+i, n.author_pii, n.author_clean, mode)}</span>
+          <span style="color:var(--muted)">${esc(n.time)}</span>
+        </div>
+        <div>${spanPii('nb'+i, n.body_pii, n.body_clean, mode)}</div>
+      </div>
+    `).join('');
+
+    app.className = themeClass;
+    app.innerHTML = `
+      <div class="window-bar">
+        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <div class="url-pill">https://desk.careportal.app/tickets/${esc(d.ticket_id)}</div>
+      </div>
+      <div class="ticket-grid">
+        <div class="profile-col">
+          <div style="font-weight:700;font-size:13px">Customer Record</div>
+          <div class="field-box"><div class="field-lbl">Full Name</div><div class="field-val">${spanPii('p_name', d.profile.name_pii, d.profile.name_clean, mode)}</div></div>
+          <div class="field-box"><div class="field-lbl">Email</div><div class="field-val">${spanPii('p_email', d.profile.email_pii, d.profile.email_clean, mode)}</div></div>
+          <div class="field-box"><div class="field-lbl">Phone</div><div class="field-val">${spanPii('p_phone', d.profile.phone_pii, d.profile.phone_clean, mode)}</div></div>
+          <div class="field-box"><div class="field-lbl">DOB / National ID</div><div class="field-val">${spanPii('p_id', d.profile.id_pii, d.profile.id_clean, mode)}</div></div>
+          <div class="field-box"><div class="field-lbl">Home Address</div><div class="field-val">${spanPii('p_addr', d.profile.addr_pii, d.profile.addr_clean, mode)}</div></div>
+        </div>
+        <div class="main">
+          <div class="chat-header">
+            <span>Ticket #${esc(d.ticket_id)} — Account Verification</span>
+            <span class="badge">Open</span>
+          </div>
+          <div class="scroll-viewport">
+            <div class="scroll-content ticket-thread" id="scroll-box">${notesHtml}</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+}
+
+window.__loadScene = function(sceneJson) {
+  SCENE = sceneJson;
+};
+
+window.__setFrame = function(frameIdx, totalFrames, mode) {
+  renderScene(SCENE, mode);
+
+  const progress = totalFrames > 1 ? frameIdx / (totalFrames - 1) : 0;
+  // Smooth ease-in-out scroll curve
+  const ease = progress < 0.5
+    ? 2 * progress * progress
+    : 1 - Math.pow(-2 * progress + 2, 2) / 2;
+
+  const scrollBox = document.getElementById('scroll-box');
+  if (scrollBox) {
+    const maxScroll = SCENE.max_scroll || 140;
+    const y = Math.round(ease * maxScroll);
+    scrollBox.style.transform = `translate3d(0, -${y}px, 0)`;
+  }
+
+  // Deterministic smooth cursor trajectory
+  const m = SCENE.motion;
+  const cx = Math.round(m.x0 + (m.x1 - m.x0) * ease + Math.sin(progress * Math.PI * 2) * m.wobble_x);
+  const cy = Math.round(m.y0 + (m.y1 - m.y0) * ease + Math.cos(progress * Math.PI * 2) * m.wobble_y);
+  const cursor = document.getElementById('cursor');
+  cursor.style.transform = `translate3d(${cx}px, ${cy}px, 0)`;
+
+  // Subtle click ripple around frame 45%
+  const ring = document.getElementById('click-ring');
+  const clickDist = Math.abs(progress - 0.48);
+  if (clickDist < 0.08) {
+    const k = 1 - (clickDist / 0.08);
+    ring.style.opacity = (k * 0.7).toFixed(2);
+    ring.style.transform = `translate3d(${cx - 10}px, ${cy - 10}px, 0) scale(${(0.6 + (1 - k) * 0.9).toFixed(2)})`;
+  } else {
+    ring.style.opacity = '0';
+  }
+
+  // Highlight hovered row deterministically
+  const rows = document.querySelectorAll('[data-row]');
+  if (rows.length > 0) {
+    const hoverIdx = Math.min(rows.length - 1, Math.floor(progress * rows.length));
+    rows.forEach((el, idx) => {
+      if (idx === hoverIdx) el.classList.add('hovered');
+    });
+  }
+
+  // Deterministic typing progress in slack/vscode scenes
+  const typedEl = document.getElementById('typed-text');
+  if (typedEl && SCENE.typed_pii) {
+    const fullStr = mode === 'pii' ? SCENE.typed_pii : SCENE.typed_clean;
+    // Scale character count by fractional progress so both modes type across identical timing
+    const count = Math.floor(progress * fullStr.length);
+    typedEl.textContent = fullStr.slice(0, count);
+  }
+};
+</script>
+</body>
+</html>

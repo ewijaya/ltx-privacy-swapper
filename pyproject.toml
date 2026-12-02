@@ -1,0 +1,12 @@
+[project]
+name = "ltx-privacy-swapper"
+version = "0.1.0"
+description = "Add your description here"
+requires-python = ">=3.11"
+dependencies = [
+    "faker>=40.63.0",
+    "numpy>=2.4.6",
+    "pillow>=13.0.0",
+    "playwright>=1.65.2",
+    "rapidfuzz>=3.14.6",
+]
