@@ -36,9 +36,11 @@ c07 = _load("c07", "07_composite_anonymize.py")
 
 
 def word_set(video: Path) -> set[str]:
-    txt = a05.ocr_text  # reuse frame sampling; but we need raw words, so OCR again here
+    """OCR'd words (>=4 letters) from 5 sampled frames; dark frames are also OCR'd inverted."""
     import os
     import tempfile
+
+    from PIL import Image, ImageOps
 
     out = []
     with tempfile.TemporaryDirectory() as td:
@@ -46,9 +48,14 @@ def word_set(video: Path) -> set[str]:
             p = f"{td}/f{n}.png"
             subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(video), "-vf",
                             f"select=eq(n\\,{n}),scale=iw*2:ih*2:flags=lanczos", "-frames:v", "1", p], check=True)
-            out.append(subprocess.run(["tesseract", p, "-", "--psm", "11"], capture_output=True, text=True,
-                                      env={**os.environ, "OMP_THREAD_LIMIT": "1"}).stdout)
-    del txt
+            imgs = [p]
+            im = Image.open(p)
+            if sum(im.convert("L").resize((64, 64)).getdata()) / 4096 < 110:
+                ImageOps.invert(im.convert("L")).save(f"{td}/f{n}_inv.png")
+                imgs.append(f"{td}/f{n}_inv.png")
+            for q in imgs:
+                out.append(subprocess.run(["tesseract", q, "-", "--psm", "11"], capture_output=True, text=True,
+                                          env={**os.environ, "OMP_THREAD_LIMIT": "1"}).stdout)
     return {w.lower() for w in re.findall(r"[A-Za-z]{4,}", " ".join(out))}
 
 

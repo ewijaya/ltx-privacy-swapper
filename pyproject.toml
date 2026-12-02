@@ -1,7 +1,7 @@
 [project]
 name = "ltx-privacy-swapper"
 version = "0.1.0"
-description = "Add your description here"
+description = "Anonymize PII in screen recordings: LTX-2.5 video IC-LoRA vs. OCR-based hybrid compositing"
 requires-python = ">=3.11"
 dependencies = [
     "faker>=40.63.0",

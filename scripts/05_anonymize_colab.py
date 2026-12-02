@@ -120,10 +120,20 @@ def ocr_text(video: Path, num_frames: int = 9) -> str:
                 check=True,
             )
             if png.exists():
-                # OMP_THREAD_LIMIT=1: tesseract's OpenMP threading is ~20x slower on this 4-vCPU host.
-                out = subprocess.run(["tesseract", str(png), "-", "--psm", "11"], capture_output=True, text=True,
-                                     env={**os.environ, "OMP_THREAD_LIMIT": "1"})
-                texts.append(out.stdout)
+                imgs = [png]
+                # Dark themes: tesseract misses light-on-dark text; also OCR an inverted grayscale copy.
+                from PIL import Image, ImageOps
+
+                im = Image.open(png)
+                if sum(im.convert("L").resize((64, 64)).getdata()) / 4096 < 110:
+                    inv = Path(td) / f"f{n}_inv.png"
+                    ImageOps.invert(im.convert("L")).save(inv)
+                    imgs.append(inv)
+                for p in imgs:
+                    # OMP_THREAD_LIMIT=1: tesseract's OpenMP threading is ~20x slower on this 4-vCPU host.
+                    out = subprocess.run(["tesseract", str(p), "-", "--psm", "11"], capture_output=True, text=True,
+                                         env={**os.environ, "OMP_THREAD_LIMIT": "1"})
+                    texts.append(out.stdout)
     return _norm(" ".join(texts))
 
 

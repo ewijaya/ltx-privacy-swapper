@@ -256,7 +256,9 @@ def build_scene(scene_type: str, seed: int) -> tuple[dict[str, Any], str, list[s
         s_stripe = fake_secret(rng, "stripe")
         s_db = fake_secret(rng, "db")
         s_gh = fake_secret(rng, "github")
-        pii_strings.extend([s_openai[0], s_aws[0], s_stripe[0], s_db[0], s_gh[0], owner["email_pii"], owner["ip_pii"]])
+        pii_strings.extend([s_openai[0], s_aws[0], s_stripe[0], s_db[0], s_gh[0], owner["email_pii"], owner["ip_pii"],
+                            # also swapped on screen (ADMIN_PHONE / SENTRY_OWNER); previously missing from the manifest
+                            owner["phone_pii"], owner["name_pii"]])
         lines = [
             {"kind": "comment", "text": "# Production runtime secrets (DO NOT COMMIT)"},
             {"kind": "kv", "key": "OPENAI_API_KEY", "val_pii": s_openai[0], "val_clean": s_openai[1]},
